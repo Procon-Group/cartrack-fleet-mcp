@@ -2,28 +2,38 @@
 <title>Procon Fleet Fuel Dashboard</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;650;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;650;700&family=Sora:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
   /*
-    Committed dark theme — this dashboard's whole identity is the dark control-room look, so
-    it renders dark unconditionally rather than following system/browser preference. Accent
+    Committed "slate workshop" theme — a textured medium-gray page with charcoal cards on top,
+    wireframe edge markings and slab-like depth on cards and KPI tiles, and wireframe/extruded
+    chart marks. It renders the same way regardless of system/browser preference. Accent
     is Procon's own brand blue (from the logo's "PR" lettering); Electrical's division color
     is a deliberately deeper, more muted blue so the two don't read as the same color even
     though both are "blue" — division color is functional (which fleet), accent is chrome
     (active nav, primary actions), and they need to stay visually distinct from each other.
+    Text that sits directly on the gray page (topbar, footer) uses the --on-page tokens, since
+    the card ink colors are tuned for the charcoal surfaces.
   */
   :root {
     color-scheme: dark;
-    --page:        #08080d;
-    --surface:     #131319;
-    --surface-2:   #1b1b24;
-    --ink:         #f2f1f7;
-    --ink-2:       #97989f;
-    --ink-muted:   #6c6d74;
-    --grid:        #1f2029;
-    --baseline:    #2c2d38;
-    --border:      rgba(255,255,255,0.08);
-    --border-strong: rgba(255,255,255,0.15);
+    --page:        #6b7078;
+    --page-deep:   #5a5f67;
+    --surface:     #2a2d33;
+    --surface-2:   #343840;
+    --ink:         #f2f3f5;
+    --ink-2:       #b3b8bf;
+    --ink-muted:   #8d939b;
+    --grid:        #3b3f47;
+    --baseline:    #4d525b;
+    --border:      rgba(255,255,255,0.09);
+    --border-strong: rgba(255,255,255,0.18);
+    --on-page:     #f6f7f9;
+    --on-page-2:   rgba(246,247,249,0.78);
+    --wire:        rgba(42,169,232,0.55);
+    --wire-soft:   rgba(42,169,232,0.22);
+    --wire-dim:    rgba(255,255,255,0.07);
+    --font-display: "Sora", "Inter", system-ui, sans-serif;
 
     --accent:      #2AA9E8; /* Procon brand blue */
     --accent-2:    #0F6FB5;
@@ -40,10 +50,13 @@
     --critical-wash:#f2555a26;
     --muted-wash:  rgba(151,152,159,0.14);
 
-    --radius: 16px;
-    --radius-sm: 10px;
-    --shadow: 0 1px 2px rgba(0,0,0,0.4), 0 20px 44px -20px rgba(0,0,0,0.65), 0 0 0 1px rgba(255,255,255,0.02);
-    --shadow-glow: 0 1px 2px rgba(0,0,0,0.4), 0 20px 44px -20px rgba(0,0,0,0.65), 0 0 32px -8px var(--accent-wash);
+    --radius: 8px;
+    --radius-sm: 6px;
+    /* Slab depth: a top highlight, a hard offset "thickness" edge, then a soft cast shadow. */
+    --shadow: inset 0 1px 0 rgba(255,255,255,0.06), 4px 5px 0 -1px rgba(24,26,30,0.55), 0 22px 40px -18px rgba(12,14,18,0.7);
+    --shadow-glow: inset 0 1px 0 rgba(255,255,255,0.07), 5px 6px 0 -1px rgba(24,26,30,0.6), 0 24px 44px -18px rgba(12,14,18,0.75), 0 0 0 1px rgba(0,0,0,0.25);
+    /* Fine film-grain texture, tiled. */
+    --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0.55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   }
 
   * { box-sizing: border-box; }
@@ -475,6 +488,112 @@
   .vr-head .vr-meta span + span::before { content: '·'; margin: 0 7px; color: var(--ink-muted); }
   .vr-empty { padding: 40px 20px; text-align: center; color: var(--ink-muted); font-size: 13.5px; }
 
+  /* ================= Slate workshop theme: texture, wireframe, depth ================= */
+
+  /* Page: medium slate with a soft top light, faint brushed streaks and film grain. */
+  body {
+    background-color: var(--page);
+    background-image:
+      radial-gradient(120% 70% at 50% -10%, rgba(255,255,255,0.16), transparent 60%),
+      radial-gradient(90% 60% at 100% 110%, rgba(20,22,26,0.35), transparent 70%),
+      repeating-linear-gradient(100deg, rgba(255,255,255,0.025) 0 1px, transparent 1px 7px);
+    background-attachment: fixed;
+  }
+  body::before {
+    content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background-image: var(--grain); background-size: 160px 160px;
+    opacity: 0.32; mix-blend-mode: overlay;
+  }
+  .shell { position: relative; z-index: 1; }
+
+  /* Text that sits straight on the gray page. */
+  .brand-eyebrow { color: var(--on-page-2); }
+  .title { color: var(--on-page); font-family: var(--font-display); font-weight: 650; letter-spacing: -0.02em; text-shadow: 0 1px 0 rgba(0,0,0,0.25); }
+  .subtitle { color: var(--on-page-2); }
+  .theme-badge { color: var(--on-page-2); background: rgba(24,26,30,0.35); border-color: rgba(255,255,255,0.18); }
+  footer.foot { color: var(--on-page-2); border-top-color: rgba(255,255,255,0.22); }
+
+  /* Sidebar: deeper charcoal slab with grain and a wire edge. */
+  .sidebar {
+    background-color: #23262b;
+    background-image: linear-gradient(180deg, rgba(255,255,255,0.04), transparent 30%), var(--grain);
+    background-size: auto, 160px 160px;
+    border-right: 1px solid rgba(0,0,0,0.35);
+    box-shadow: inset -1px 0 0 var(--wire-soft), 6px 0 24px -12px rgba(0,0,0,0.6);
+  }
+  .navitem[data-active="true"] { background: linear-gradient(90deg, var(--accent-wash), transparent); box-shadow: inset 2px 0 0 var(--accent); }
+
+  /* Cards, KPI tiles, filter bar: charcoal slabs with grain, a top sheen and wire corner marks. */
+  .card, .kpi, .filters {
+    position: relative; isolation: isolate;
+    background-color: var(--surface);
+    background-image: linear-gradient(180deg, rgba(255,255,255,0.045), transparent 38%);
+    border: 1px solid rgba(255,255,255,0.08);
+  }
+  .card::before, .kpi::before, .filters::before {
+    content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: -1;
+    background-image: var(--grain); background-size: 160px 160px;
+    opacity: 0.22; mix-blend-mode: soft-light;
+  }
+  .card::after, .kpi::after {
+    content: ''; position: absolute; inset: 5px; pointer-events: none; z-index: 0;
+    background:
+      linear-gradient(var(--wire), var(--wire)) left top / 12px 1px no-repeat,
+      linear-gradient(var(--wire), var(--wire)) left top / 1px 12px no-repeat,
+      linear-gradient(var(--wire), var(--wire)) right top / 12px 1px no-repeat,
+      linear-gradient(var(--wire), var(--wire)) right top / 1px 12px no-repeat,
+      linear-gradient(var(--wire), var(--wire)) left bottom / 12px 1px no-repeat,
+      linear-gradient(var(--wire), var(--wire)) left bottom / 1px 12px no-repeat,
+      linear-gradient(var(--wire), var(--wire)) right bottom / 12px 1px no-repeat,
+      linear-gradient(var(--wire), var(--wire)) right bottom / 1px 12px no-repeat;
+    opacity: 0.7; transition: opacity .25s, inset .25s;
+  }
+  .card, .kpi { transition: transform .25s ease, box-shadow .25s ease, border-color .25s ease; }
+  .card:hover, .kpi:hover { border-color: var(--wire-soft); }
+  .card:hover::after, .kpi:hover::after { opacity: 1; inset: 3px; }
+  .kpi:hover { transform: translate(-1px, -2px); }
+  thead th { background: var(--surface); }
+
+  /* KPI tiles: a slowly turning wireframe solid sits behind the figures (drawn by ProconWire). */
+  .kpi { overflow: hidden; }
+  .kpi > * { position: relative; z-index: 1; }
+  .kpi > svg.kpi-wire {
+    position: absolute; z-index: 0; right: -10px; bottom: -14px; width: 78px; height: 78px;
+    opacity: 0.32; pointer-events: none; overflow: visible;
+  }
+  .kpi-wire line { stroke: var(--accent); stroke-width: 0.022; stroke-linecap: round; }
+  .kpi-value { font-family: var(--font-display); font-weight: 600; letter-spacing: -0.02em; }
+  @media (max-width: 640px) { .kpi-value { font-size: 19px; } .kpi { padding: 14px 14px; } }
+  .card-title { font-family: var(--font-display); font-weight: 600; letter-spacing: -0.01em; }
+
+  /* Charts: a perspective wireframe floor drifts slowly beneath every chart. */
+  .chart-wrap { isolation: isolate; }
+  .chart-wrap::before {
+    content: ''; position: absolute; left: -4%; right: -4%; bottom: 0; height: 72%;
+    pointer-events: none; z-index: -1;
+    background-image:
+      linear-gradient(var(--wire-dim) 1px, transparent 1px),
+      linear-gradient(90deg, var(--wire-dim) 1px, transparent 1px);
+    background-size: 26px 26px;
+    transform: perspective(420px) rotateX(62deg); transform-origin: 50% 100%;
+    -webkit-mask-image: linear-gradient(to top, #000 0%, rgba(0,0,0,0.6) 45%, transparent 92%);
+            mask-image: linear-gradient(to top, #000 0%, rgba(0,0,0,0.6) 45%, transparent 92%);
+    animation: wire-floor 26s linear infinite;
+  }
+  @keyframes wire-floor { to { background-position: 0 26px, 0 0; } }
+  svg line[stroke="var(--grid)"] { stroke-dasharray: 2 3; }
+
+  /* Extruded wireframe bars (faces added by ProconWire). */
+  .bar3d-face { pointer-events: none; }
+  .bar3d-top  { fill: rgba(255,255,255,0.16); stroke: var(--wire); stroke-width: 0.7; }
+  .bar3d-side { fill: rgba(0,0,0,0.28); stroke: var(--wire); stroke-width: 0.7; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .chart-wrap::before { animation: none; }
+    .card, .kpi, .card::after, .kpi::after { transition: none; }
+    .kpi:hover { transform: none; }
+  }
+
   @media print {
     /*
       The screen theme is dark-on-dark (light text, dark card backgrounds) via the --ink/--surface
@@ -500,6 +619,7 @@
       --shadow-glow: none;
     }
     body { background: #ffffff !important; }
+    body::before, .card::before, .card::after, .kpi::before, .kpi::after, .chart-wrap::before, svg.kpi-wire { display: none !important; }
     body * { visibility: hidden; }
     #vr-report, #vr-report * { visibility: visible; }
     #vr-report { position: absolute; top: 0; left: 0; width: 100%; }
@@ -1103,6 +1223,108 @@
 </div>
 </div>
 
+<script>
+/*
+  ProconWire — the theme's wireframe/3D decorations, kept apart from the data rendering.
+  Both render scripts rebuild their DOM freely (KPI rows via innerHTML, charts by emptying
+  their SVGs), so instead of hooking every render function this watches the document and
+  decorates whatever new elements appear:
+    - each .kpi tile gets a small wireframe icosahedron that turns slowly behind the figures;
+    - each <rect class="bar3d"> chart bar gets a top and side face, so it reads as an
+      extruded wireframe block.
+  Motion stops for prefers-reduced-motion (drawn once, still) and while the tab is hidden.
+*/
+(function(){
+  "use strict";
+  var SVGNS = 'http://www.w3.org/2000/svg';
+  var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // ---- icosahedron geometry (unit radius) ----
+  var PHI = (1 + Math.sqrt(5)) / 2;
+  var RAW_V = [[-1,PHI,0],[1,PHI,0],[-1,-PHI,0],[1,-PHI,0],[0,-1,PHI],[0,1,PHI],[0,-1,-PHI],[0,1,-PHI],[PHI,0,-1],[PHI,0,1],[-PHI,0,-1],[-PHI,0,1]];
+  var NORM = Math.sqrt(1 + PHI*PHI);
+  var VERTS = RAW_V.map(function(v){ return [v[0]/NORM, v[1]/NORM, v[2]/NORM]; });
+  var EDGES = [];
+  for (var i = 0; i < RAW_V.length; i++) for (var j = i+1; j < RAW_V.length; j++){
+    var dx = RAW_V[i][0]-RAW_V[j][0], dy = RAW_V[i][1]-RAW_V[j][1], dz = RAW_V[i][2]-RAW_V[j][2];
+    if (Math.abs(dx*dx+dy*dy+dz*dz - 4) < 1e-6) EDGES.push([i,j]);
+  }
+
+  var spinners = [];
+
+  function addSpinner(kpi){
+    kpi.setAttribute('data-wire','1');
+    var svg = document.createElementNS(SVGNS,'svg');
+    svg.setAttribute('class','kpi-wire'); svg.setAttribute('viewBox','-1.25 -1.25 2.5 2.5'); svg.setAttribute('aria-hidden','true');
+    var lines = EDGES.map(function(){ var l = document.createElementNS(SVGNS,'line'); svg.appendChild(l); return l; });
+    kpi.insertBefore(svg, kpi.firstChild);
+    var sp = { svg: svg, lines: lines, phase: spinners.length * 1.7 };
+    spinners.push(sp);
+    draw(sp, performance.now());
+  }
+
+  function draw(sp, t){
+    var a = t * 0.00012 + sp.phase;
+    var b = 0.42 + 0.18 * Math.sin(t * 0.00007 + sp.phase);
+    var ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b);
+    var P = VERTS.map(function(v){
+      var x = v[0]*ca + v[2]*sa, z = -v[0]*sa + v[2]*ca;   // turn about Y
+      var y = v[1]*cb - z*sb; z = v[1]*sb + z*cb;             // tilt about X
+      var s = 1 / (1 + z * 0.28);                              // mild perspective
+      return [x*s, y*s, z];
+    });
+    for (var k = 0; k < EDGES.length; k++){
+      var p = P[EDGES[k][0]], q = P[EDGES[k][1]], l = sp.lines[k];
+      l.setAttribute('x1', p[0].toFixed(3)); l.setAttribute('y1', p[1].toFixed(3));
+      l.setAttribute('x2', q[0].toFixed(3)); l.setAttribute('y2', q[1].toFixed(3));
+      l.setAttribute('opacity', (0.45 + 0.55 * (1 - (p[2] + q[2] + 2) / 4)).toFixed(2)); // nearer edges brighter
+    }
+  }
+
+  var last = 0;
+  function tick(t){
+    if (!document.hidden && t - last > 33){
+      last = t;
+      spinners = spinners.filter(function(sp){ return sp.svg.isConnected; });
+      spinners.forEach(function(sp){ if (sp.svg.getClientRects().length) draw(sp, t); });
+    }
+    requestAnimationFrame(tick);
+  }
+
+  function extrude(rect){
+    rect.setAttribute('data-wire','1');
+    var x = +rect.getAttribute('x'), y = +rect.getAttribute('y');
+    var w = +rect.getAttribute('width'), h = +rect.getAttribute('height');
+    if (!(w > 0.5 && h > 0.5)) return;
+    var d = Math.min(5, h * 0.4, w * 0.4 + 2);
+    rect.setAttribute('rx','0');
+    rect.setAttribute('stroke','var(--wire)'); rect.setAttribute('stroke-width','0.7');
+    var top = document.createElementNS(SVGNS,'polygon');
+    top.setAttribute('class','bar3d-face bar3d-top');
+    top.setAttribute('points', [x,y, x+d,y-d, x+w+d,y-d, x+w,y].join(' '));
+    var side = document.createElementNS(SVGNS,'polygon');
+    side.setAttribute('class','bar3d-face bar3d-side');
+    side.setAttribute('points', [x+w,y, x+w+d,y-d, x+w+d,y+h-d, x+w,y+h].join(' '));
+    rect.parentNode.insertBefore(side, rect.nextSibling);
+    rect.parentNode.insertBefore(top, side);
+  }
+
+  var queued = false;
+  function sweep(){
+    queued = false;
+    document.querySelectorAll('.kpi:not([data-wire])').forEach(addSpinner);
+    document.querySelectorAll('rect.bar3d:not([data-wire])').forEach(extrude);
+  }
+  function queue(){ if (!queued){ queued = true; requestAnimationFrame(sweep); } }
+
+  function start(){
+    new MutationObserver(queue).observe(document.body, { childList: true, subtree: true });
+    sweep();
+    if (!reduceMotion) requestAnimationFrame(tick);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+})();
+</script>
 <script type="application/json" id="fleet-data">__FLEET_DATA_JSON__</script>
 <script type="application/json" id="cartrack-data">__CARTRACK_DATA_JSON__</script>
 <script>
@@ -1251,8 +1473,37 @@
     for (var i=1;i<n;i++) pathD += ' L ' + x(i) + ' ' + y(values[i]);
     var areaD = pathD + ' L ' + x(n-1) + ' ' + y(0) + ' L ' + x(0) + ' ' + y(0) + ' Z';
     var area = document.createElementNS(svgNS,'path');
-    area.setAttribute('d', areaD); area.setAttribute('fill', colorVar); area.setAttribute('opacity','0.10');
+    area.setAttribute('d', areaD); area.setAttribute('fill', colorVar); area.setAttribute('opacity','0.08');
     svgEl.appendChild(area);
+
+    // wireframe mesh filling the area under the line
+    var meshId = 'mesh-' + (svgEl.id || 'line');
+    var defs = document.createElementNS(svgNS,'defs');
+    var pat = document.createElementNS(svgNS,'pattern');
+    pat.setAttribute('id', meshId); pat.setAttribute('width','14'); pat.setAttribute('height','10'); pat.setAttribute('patternUnits','userSpaceOnUse');
+    var cell = document.createElementNS(svgNS,'path');
+    cell.setAttribute('d','M14 0 L0 0 0 10'); cell.setAttribute('fill','none');
+    cell.setAttribute('stroke', colorVar); cell.setAttribute('stroke-width','0.6'); cell.setAttribute('opacity','0.55');
+    pat.appendChild(cell); defs.appendChild(pat); svgEl.appendChild(defs);
+    var mesh = document.createElementNS(svgNS,'path');
+    mesh.setAttribute('d', areaD); mesh.setAttribute('fill', 'url(#'+meshId+')'); mesh.setAttribute('opacity','0.6');
+    svgEl.appendChild(mesh);
+
+    // 3D ribbon: a set-back copy of the line, joined to it by short struts at each month
+    var RX = 6, RY = -6;
+    var backD = 'M ' + (x(0)+RX) + ' ' + (y(values[0])+RY);
+    for (var i=1;i<n;i++) backD += ' L ' + (x(i)+RX) + ' ' + (y(values[i])+RY);
+    var back = document.createElementNS(svgNS,'path');
+    back.setAttribute('d', backD); back.setAttribute('fill','none');
+    back.setAttribute('stroke', colorVar); back.setAttribute('stroke-width','1'); back.setAttribute('opacity','0.4');
+    svgEl.appendChild(back);
+    for (var i=0;i<n;i++){
+      var strut = document.createElementNS(svgNS,'line');
+      strut.setAttribute('x1', x(i)); strut.setAttribute('y1', y(values[i]));
+      strut.setAttribute('x2', x(i)+RX); strut.setAttribute('y2', y(values[i])+RY);
+      strut.setAttribute('stroke', colorVar); strut.setAttribute('stroke-width','0.8'); strut.setAttribute('opacity','0.4');
+      svgEl.appendChild(strut);
+    }
 
     var linePath = document.createElementNS(svgNS,'path');
     linePath.setAttribute('d', pathD); linePath.setAttribute('fill','none');
@@ -1458,6 +1709,7 @@
       var bar = document.createElementNS(svgNS,'rect');
       bar.setAttribute('x', labelW); bar.setAttribute('y', y); bar.setAttribute('width', Math.max(w,3)); bar.setAttribute('height', barH);
       bar.setAttribute('fill','var(--accent)'); bar.setAttribute('rx','4');
+      bar.setAttribute('class','bar3d');
       bar.style.cursor='pointer';
       svgEl.appendChild(bar);
 
@@ -2228,6 +2480,7 @@
         rect.setAttribute('x', x); rect.setAttribute('y', y); rect.setAttribute('width', Math.max(0,w)); rect.setAttribute('height', barH);
         rect.setAttribute('rx','3');
         rect.setAttribute('fill', 'url(#grad-'+svgId+'-'+ki+')');
+        rect.setAttribute('class','bar3d');
         svg.appendChild(rect);
         x += w;
       });
@@ -2508,6 +2761,7 @@
       rect.setAttribute('width', Math.max(0,barW*0.7)); rect.setAttribute('height', Math.max(0,h));
       rect.setAttribute('rx', '3');
       rect.setAttribute('fill', 'var(--critical)'); rect.setAttribute('fill-opacity', '0.75');
+      rect.setAttribute('class','bar3d');
       var title = document.createElementNS(svgNS,'title');
       title.textContent = vrMonthLabel(r.month) + ': ' + n0(r.flaggedTxns) + ' txns, ' + money(r.flaggedSpend,0);
       rect.appendChild(title);
