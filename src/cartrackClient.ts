@@ -93,12 +93,22 @@ export class CartrackClient {
     if (auth) headers.Authorization = auth; // omitted entirely when relying on a Routine API credential
     if (opts.body !== undefined) headers["Content-Type"] = "application/json";
 
-    const doFetch = async (): Promise<Response> =>
-      fetch(url.toString(), {
-        method,
-        headers,
-        body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
-      });
+    // A single dropped connection would otherwise abort a 10-minute dashboard run, so GETs
+    // (safe to repeat) are retried on network-level failures with a growing pause.
+    const doFetch = async (): Promise<Response> => {
+      for (let attempt = 1; ; attempt++) {
+        try {
+          return await fetch(url.toString(), {
+            method,
+            headers,
+            body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+          });
+        } catch (err) {
+          if (method !== "GET" || attempt >= 5) throw err;
+          await new Promise((r) => setTimeout(r, attempt * 3000));
+        }
+      }
+    };
 
     let res = await doFetch();
 
