@@ -594,6 +594,19 @@
     .kpi:hover { transform: none; }
   }
 
+  /* ---------- Yearly overview ---------- */
+  .yr-section { margin: 26px 0 10px; font-family: var(--font-display); font-size: 17px; font-weight: 650; color: var(--on-page); display:flex; align-items:center; gap:9px; }
+  .yr-section i { width: 11px; height: 11px; border-radius: 3px; display:inline-block; }
+  .yr-card { margin-bottom: 14px; }
+  .yr-card table { min-width: 640px; }
+  .yr-up { color: var(--critical); font-weight: 650; }
+  .yr-down { color: var(--good); font-weight: 650; }
+  .yr-dim td { color: var(--ink-muted); }
+  .yr-list { margin: 0; padding-left: 18px; font-size: 12.8px; color: var(--ink-2); }
+  .yr-list li { margin-bottom: 8px; }
+  .yr-list b { color: var(--ink); }
+  .yr-card tr.yr-total td { border-top: 1px solid var(--border-strong); font-weight: 650; }
+
   @media print {
     /*
       The screen theme is dark-on-dark (light text, dark card backgrounds) via the --ink/--surface
@@ -639,6 +652,10 @@
   <button class="tab navitem" data-tab="overview" data-active="true">
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
     Overview
+  </button>
+  <button class="tab navitem" data-tab="yearly">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4M7 17v-3M12 17v-5M17 17v-2"/></svg>
+    Yearly Overview
   </button>
   <button class="tab navitem" data-tab="vehicles">
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13l1.5-5A2 2 0 0 1 6.4 6.5h7.2A2 2 0 0 1 15.5 8l1.5 5"/><rect x="2" y="13" width="16" height="4" rx="1"/><circle cx="6" cy="19" r="1.6"/><circle cx="14" cy="19" r="1.6"/></svg>
@@ -805,6 +822,16 @@
       </div>
       <div id="expense-body"></div>
     </div>
+  </div>
+
+  <!-- YEARLY OVERVIEW -->
+  <div class="view" data-view="yearly">
+    <div class="filters" style="display:flex">
+      <span class="filter-label">Period</span>
+      <div class="chipset" id="yr-period-chips"></div>
+    </div>
+    <div class="note-box" id="yr-coverage" style="margin-bottom:14px"></div>
+    <div id="yr-body"></div>
   </div>
 
   <!-- VEHICLES -->
@@ -2067,6 +2094,339 @@
       (state.division!=='All' ? ' · ' + state.division : '') + ' — ' + rows.length + ' fill-ups';
   }
 
+  // ================= Yearly overview =================
+  var YR_PERIODS = (function(){
+    var last = MONTHS[MONTHS.length-1] || '';
+    var y = last.slice(0,4);
+    var list = [
+      { key:'12m', label:'Last 12 months', months: MONTHS.slice(-12) },
+      { key:y, label: y + ' to date', months: MONTHS.filter(function(m){ return m.slice(0,4)===y; }) }
+    ];
+    var prev = String(Number(y)-1);
+    var pm = MONTHS.filter(function(m){ return m.slice(0,4)===prev; });
+    if (pm.length) list.push({ key:prev, label:prev, months:pm });
+    return list;
+  })();
+  var yrState = { period: '12m' };
+
+  function yrDiv(f){ return (VEHICLES[f.r] && VEHICLES[f.r].division) || f.dv || 'Unassigned'; }
+  function yrEsc(s){ return String(s==null?'':s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  function yrMoney(n){ return (n<0?'−':'') + 'N$' + Math.round(Math.abs(n)).toLocaleString(); }
+  function yrDelta(n){
+    if (n==null) return '—';
+    if (Math.round(n)===0) return 'N$0';
+    return '<span class="'+(n>0?'yr-up':'yr-down')+'">'+(n>0?'▲ ':'▼ ')+'N$'+Math.round(Math.abs(n)).toLocaleString()+'</span>';
+  }
+  function yrPct(now, before){
+    if (!before) return '—';
+    var p = (now-before)/before*100;
+    return '<span class="'+(p>0?'yr-up':'yr-down')+'">'+(p>0?'+':'−')+Math.abs(p).toFixed(0)+'%</span>';
+  }
+  function yrSum(a, f){ return a.reduce(function(t,x){ return t+f(x); }, 0); }
+  function yrCost(a){ return yrSum(a, function(x){ return x.c||0; }); }
+
+  // A month is "complete" when its fills span at least 20 days; shorter months are statement gaps
+  // or the first part-month, and are never used to claim a rise or a saving.
+  var YR_SPAN = (function(){
+    var s = {};
+    FUEL.forEach(function(f){
+      if (!f.m || !f.d) return;
+      var d = Number(f.d.slice(8,10));
+      var x = s[f.m] || (s[f.m] = {a:31, b:1});
+      x.a = Math.min(x.a, d); x.b = Math.max(x.b, d);
+    });
+    return s;
+  })();
+  function yrComplete(m){ var x = YR_SPAN[m]; return !!x && (x.b - x.a) >= 20; }
+
+  // Median price per litre actually paid, per month, from the fills that did record litres.
+  // Values outside 10-40 N$/L are capture errors and are ignored.
+  var YR_PRICE = (function(){
+    var by = {};
+    FUEL.forEach(function(f){
+      if (!f.l || !f.c) return;
+      var p = f.c / f.l;
+      if (p < 10 || p > 40) return;
+      (by[f.m] || (by[f.m]=[])).push(p);
+    });
+    var out = {};
+    Object.keys(by).forEach(function(m){ var a = by[m].sort(function(x,y){return x-y;}); out[m] = a[Math.floor(a.length/2)]; });
+    return out;
+  })();
+
+  var YR_LAST_EXP = EXPENSES.reduce(function(m,e){ return e.month > m ? e.month : m; }, '');
+
+  function yrData(div, months){
+    var inP = {}; months.forEach(function(m){ inP[m]=true; });
+    var fuel = FUEL.filter(function(f){ return inP[f.m] && (!div || yrDiv(f)===div); });
+    var exp = EXPENSES.filter(function(e){ return inP[e.month] && (!div || e.division===div); });
+    var anyExp = EXPENSES.some(function(e){ return !div || e.division===div; });
+    var rows = months.map(function(m){
+      var f = fuel.filter(function(x){ return x.m===m; });
+      return { m:m, complete:yrComplete(m), fuel:yrCost(f), price:YR_PRICE[m]||null,
+               maint: (anyExp && m <= YR_LAST_EXP) ? yrSum(exp.filter(function(e){ return e.month===m; }), function(e){ return e.cost||0; }) : null,
+               vehicles: Object.keys(f.reduce(function(o,x){ o[x.r]=1; return o; },{})).length };
+    });
+    rows.forEach(function(r, i){
+      var p = i>0 ? rows[i-1] : null;
+      r.change = r.priceFx = r.volFx = null;
+      if (p && r.complete && p.complete){
+        r.change = r.fuel - p.fuel; r.prevFuel = p.fuel;
+        if (r.price && p.price){
+          // spend = price x volume; volume is estimated as spend / median price
+          r.volFx = (r.fuel/r.price - p.fuel/p.price) * p.price;
+          r.priceFx = r.change - r.volFx;
+        }
+      }
+    });
+    var done = rows.filter(function(r){ return r.complete; });
+    var recent = done.slice(-3), earlier = done.slice(-6,-3);
+    var dayKey = {};
+    fuel.forEach(function(f){ var k=f.d+'|'+f.r; (dayKey[k]||(dayKey[k]=[])).push(f); });
+    var dbl = Object.keys(dayKey).map(function(k){ return dayKey[k]; }).filter(function(a){ return a.length>1; });
+    var weekend = fuel.filter(function(f){ var d=new Date(f.d+'T12:00:00Z').getUTCDay(); return d===0||d===6; });
+    var regs = {};
+    fuel.forEach(function(f){ var v = regs[f.r] || (regs[f.r]={reg:f.r, fuel:0, maint:0, recent:0, earlier:0}); v.fuel += f.c||0; });
+    exp.forEach(function(e){ var v = regs[e.reg] || (regs[e.reg]={reg:e.reg, fuel:0, maint:0, recent:0, earlier:0}); v.maint += e.cost||0; });
+    function addAvg(set, key){
+      set.forEach(function(r){ fuel.forEach(function(f){ if (f.m===r.m) regs[f.r][key] += (f.c||0)/set.length; }); });
+    }
+    addAvg(recent,'recent'); addAvg(earlier,'earlier');
+    var randOnly = fuel.filter(function(f){ return !f.l; });
+    var recentFuel = fuel.filter(function(f){ return recent.some(function(r){ return r.m===f.m; }); });
+    return {
+      rows: rows, fuel: yrCost(fuel), maint: anyExp ? yrSum(exp, function(e){ return e.cost||0; }) : null,
+      monthly: done.length ? yrSum(done, function(r){ return r.fuel; })/done.length : 0,
+      recent: recent, earlier: earlier,
+      recentAvg: recent.length ? yrSum(recent, function(r){return r.fuel;})/recent.length : 0,
+      earlierAvg: earlier.length===3 ? yrSum(earlier, function(r){return r.fuel;})/3 : 0,
+      randOnly: yrCost(randOnly),
+      randOnlyRecentPct: yrCost(recentFuel) ? yrCost(recentFuel.filter(function(f){return !f.l;}))/yrCost(recentFuel)*100 : 0,
+      dblCount: dbl.length, dblExtra: yrSum(dbl, function(a){ return yrCost(a.slice(1)); }),
+      weekendCount: weekend.length, weekend: yrCost(weekend),
+      regs: Object.keys(regs).map(function(k){ return regs[k]; }),
+      vehicles: Object.keys(fuel.reduce(function(o,x){ o[x.r]=1; return o; },{})).length,
+      expenses: exp
+    };
+  }
+
+  function yrName(reg){ var v = VEHICLES[reg] || {}; return '<span class="plate">'+yrEsc(reg)+'</span> ' + yrEsc(v.driver||''); }
+  function yrTable(head, rows){
+    return '<div class="table-scroll"><table><thead><tr>'+head.map(function(h,i){ return '<th'+(i?' class="num"':'')+'>'+h+'</th>'; }).join('')
+      +'</tr></thead><tbody>'+rows.map(function(r){
+        return '<tr'+(r.cls?' class="'+r.cls+'"':'')+'>'+r.c.map(function(c,i){ return '<td'+(i?' class="num"':'')+'>'+c+'</td>'; }).join('')+'</tr>';
+      }).join('')+'</tbody></table></div>';
+  }
+  function yrCard(title, note, body){
+    return '<div class="card yr-card"><div class="card-head"><div><div class="card-title">'+title+'</div><div class="card-note">'+note+'</div></div></div>'+body+'</div>';
+  }
+  function yrSpanLabel(set){ return set.length ? monthLabel(set[0].m)+' – '+monthLabel(set[set.length-1].m) : '—'; }
+
+  function yrExtremes(d){
+    var ch = d.rows.filter(function(r){ return r.change!=null; });
+    if (!ch.length) return { rise:null, save:null };
+    var s = ch.slice().sort(function(a,b){ return b.change-a.change; });
+    return { rise: s[0].change>0 ? s[0] : null, save: s[s.length-1].change<0 ? s[s.length-1] : null };
+  }
+  function yrUnconfirmed(m){ var r = yrReality(); return !!(r && r.suspect && r.last.m===m); }
+  function yrWhy(r){
+    var warn = (r.change<0 && yrUnconfirmed(r.m)) ? ' <span class="pill pill-critical">not confirmed: distance did not fall with it</span>' : '';
+    if (r.priceFx==null) return warn;
+    return ' (price '+(r.priceFx>=0?'+':'−')+yrMoney(Math.abs(r.priceFx))+', volume '+(r.volFx>=0?'+':'−')+yrMoney(Math.abs(r.volFx))+')' + warn;
+  }
+
+  function yrMonthTable(d){
+    var rows = d.rows.map(function(r){
+      var tot = r.fuel + (r.maint||0);
+      return { cls: r.complete ? '' : 'yr-dim', c: [
+        monthLabel(r.m) + (r.complete ? '' : ' <span class="pill pill-warning">incomplete</span>'),
+        yrMoney(r.fuel), yrDelta(r.change), r.change==null ? '—' : yrPct(r.fuel, r.prevFuel),
+        yrDelta(r.priceFx), yrDelta(r.volFx),
+        r.maint==null ? 'not logged' : yrMoney(r.maint), yrMoney(tot), String(r.vehicles)
+      ]};
+    });
+    rows.push({ cls:'yr-total', c:['Period total', yrMoney(d.fuel), '', '', '', '', d.maint==null?'not logged':yrMoney(d.maint), yrMoney(d.fuel+(d.maint||0)), String(d.vehicles)] });
+    return yrTable(['Month','Fuel','Change','%','of which price','of which volume','Maintenance','Total','Vehicles'], rows);
+  }
+
+  function yrCompanyPanel(div, d){
+    var ex = yrExtremes(d);
+    var facts = [];
+    if (ex.rise) facts.push('<li><b>Biggest rise:</b> '+monthLabel(ex.rise.m)+', up '+yrMoney(ex.rise.change)+yrWhy(ex.rise)+'.</li>');
+    if (ex.save) facts.push('<li><b>Biggest saving:</b> '+monthLabel(ex.save.m)+', down '+yrMoney(-ex.save.change)+yrWhy(ex.save)+'.</li>');
+    if (d.earlierAvg) facts.push('<li><b>Trend:</b> '+yrSpanLabel(d.recent)+' averaged '+yrMoney(d.recentAvg)+' a month against '+yrMoney(d.earlierAvg)+' for '+yrSpanLabel(d.earlier)+' ('+yrPct(d.recentAvg,d.earlierAvg)+').'+(d.recent.some(function(r){ return yrUnconfirmed(r.m); }) ? ' The latest month is not confirmed by distance driven, so treat this fall with caution.' : '')+'</li>');
+    var moved = d.regs.filter(function(v){ return d.earlierAvg && (v.recent || v.earlier); }).map(function(v){ v.diff = v.recent - v.earlier; return v; });
+    var up = moved.filter(function(v){ return v.diff>0; }).sort(function(a,b){ return b.diff-a.diff; }).slice(0,5);
+    var down = moved.filter(function(v){ return v.diff<0; }).sort(function(a,b){ return a.diff-b.diff; }).slice(0,5);
+    function moveTable(list){
+      if (!list.length) return '<div class="empty-note">Not enough complete months to compare.</div>';
+      return yrTable(['Vehicle','Before / mo','Now / mo','Change'], list.map(function(v){ return { c:[yrName(v.reg), yrMoney(v.earlier), v.recent ? yrMoney(v.recent) : 'no card fills', yrDelta(v.diff)] }; })).replace('<table>','<table style="min-width:420px">');
+    }
+    var top = d.regs.slice().sort(function(a,b){ return (b.fuel+b.maint)-(a.fuel+a.maint); }).slice(0,8);
+    var hasMaint = d.maint!=null;
+    return '<div class="yr-section"><i style="background:'+divColor(div)+'"></i>'+(div==='Unassigned'?'Unassigned vehicles (no company set in the register)':div)+'</div>'
+      + yrCard('Month by month', 'Change against the previous month; red is a rise, green a saving', yrMonthTable(d) + (facts.length?'<ul class="yr-list" style="margin-top:12px">'+facts.join('')+'</ul>':''))
+      + '<div class="grid-2" style="grid-template-columns:1fr 1fr">'
+        + yrCard('Largest rises by vehicle', 'Average monthly fuel, '+yrSpanLabel(d.recent)+' vs '+yrSpanLabel(d.earlier), moveTable(up))
+        + yrCard('Largest savings by vehicle', 'Check a "no card fills" vehicle is parked, sold or on another card before counting it', moveTable(down))
+      + '</div>'
+      + yrCard('Highest-cost vehicles', hasMaint?'Fuel plus logged maintenance in the period':'Fuel only; no maintenance has been logged for these vehicles',
+          yrTable(['Vehicle','Fuel','Maintenance','Total'], top.map(function(v){ return { c:[yrName(v.reg), yrMoney(v.fuel), hasMaint?yrMoney(v.maint):'not logged', yrMoney(v.fuel+v.maint)] }; })));
+  }
+
+  function yrAdvantages(all, months){
+    var items = [];
+    var done = all.rows.filter(function(r){ return r.complete && r.price; });
+    if (done.length>1){
+      var a = done[0], b = done[done.length-1];
+      var litres = all.monthly / b.price;
+      items.push('<li><b>Fuel price:</b> the median price paid went from N$'+a.price.toFixed(2)+'/L in '+monthLabel(a.m)+' to N$'+b.price.toFixed(2)+'/L in '+monthLabel(b.m)+' ('+yrPct(b.price,a.price)+'). At today’s price, each N$1/L is about <b>'+yrMoney(litres*12)+' a year</b>, which is the case for bulk or discount-card pricing and for passing fuel escalation on to clients.</li>');
+    }
+    if (all.monthly) items.push('<li><b>Volume:</b> every 5% cut in litres (route planning, less idling, speed control) is worth about <b>'+yrMoney(all.monthly*0.05*12)+' a year</b> at the period’s average spend.</li>');
+    items.push('<li><b>Missing litres:</b> '+yrMoney(all.randOnly)+' of fuel in the period has no litres recorded ('+all.randOnlyRecentPct.toFixed(0)+'% of spend in the latest 3 complete months). Consumption and monthly limits cannot be checked on it. Requiring litres and odometer on every slip is the cheapest control to add.</li>');
+    items.push('<li><b>Same-day double fills:</b> '+all.dblCount+' cases; the second and later swipes total <b>'+yrMoney(all.dblExtra)+'</b>. Some will be genuine long trips; each is worth a slip check.</li>');
+    items.push('<li><b>Weekend fuelling:</b> '+all.weekendCount+' swipes worth <b>'+yrMoney(all.weekend)+'</b> on Saturdays and Sundays. Match them against approved weekend work.</li>');
+    var top = all.regs.slice().sort(function(a,b){ return b.fuel-a.fuel; }).slice(0,5);
+    if (all.fuel) items.push('<li><b>Concentration:</b> five vehicles ('+top.map(function(v){ return yrEsc(v.reg); }).join(', ')+') take '+(yrSum(top,function(v){return v.fuel;})/all.fuel*100).toFixed(0)+'% of fuel spend. Start reviews there.</li>');
+    if (all.maint){
+      var heavy = all.regs.filter(function(v){ return v.maint>0 && v.maint>v.fuel; }).sort(function(a,b){ return b.maint-a.maint; }).slice(0,5);
+      if (heavy.length) items.push('<li><b>Repair-or-replace:</b> maintenance exceeds fuel on '+heavy.map(function(v){ return yrEsc(v.reg)+' ('+yrMoney(v.maint)+' vs '+yrMoney(v.fuel)+')'; }).join(', ')+'.</li>');
+      var types = {}; all.expenses.forEach(function(e){ types[e.type]=(types[e.type]||0)+(e.cost||0); });
+      var t = Object.keys(types).sort(function(a,b){ return types[b]-types[a]; }).slice(0,3);
+      items.push('<li><b>Maintenance spend:</b> '+t.map(function(k){ return yrEsc(k)+' '+yrMoney(types[k]); }).join(', ')+'. Supplier price agreements on the top two are the obvious lever.</li>');
+    }
+    return '<ul class="yr-list">'+items.join('')+'</ul>';
+  }
+
+  function yrGroupChart(per){
+    var months = per.all.rows.map(function(r){ return r.m; });
+    var W=900, H=230, L=56, B=26, T=8;
+    var max = Math.max.apply(null, per.all.rows.map(function(r){ return r.fuel; }).concat([1]));
+    var bw = (W-L-8)/months.length;
+    var s = '<svg width="100%" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Monthly fuel spend by company">';
+    [0,0.5,1].forEach(function(k){
+      var y = T+(H-T-B)*(1-k);
+      s += '<line x1="'+L+'" x2="'+(W-8)+'" y1="'+y+'" y2="'+y+'" stroke="var(--grid)"/><text x="'+(L-6)+'" y="'+(y+4)+'" text-anchor="end" font-size="10">'+(max*k/1000).toFixed(0)+'k</text>';
+    });
+    months.forEach(function(m,i){
+      var y = H-B;
+      ['Electrical','Steel','Unassigned'].forEach(function(div){
+        var v = per[div].rows[i].fuel; if (!v) return;
+        var h = v/max*(H-T-B); y -= h;
+        s += '<rect x="'+(L+i*bw+bw*0.18)+'" y="'+y+'" width="'+(bw*0.64)+'" height="'+h+'" fill="'+divColor(div)+'" opacity="'+(per.all.rows[i].complete?1:0.35)+'"><title>'+monthLabel(m)+' '+div+': '+yrMoney(v)+'</title></rect>';
+      });
+      s += '<text x="'+(L+i*bw+bw/2)+'" y="'+(H-8)+'" text-anchor="middle" font-size="10">'+monthLabel(m).slice(0,3)+" "+m.slice(2,4)+'</text>';
+    });
+    s += '</svg><div class="legend">'+['Electrical','Steel','Unassigned'].map(function(d){ return '<span class="legend-item"><span class="legend-swatch" style="background:'+divColor(d)+'"></span>'+d+'</span>'; }).join('')+'<span class="legend-item">Faded bar = incomplete month</span></div>';
+    return s;
+  }
+
+  // Spend can only be called a saving if the distance fell with it. This compares card fuel with
+  // Cartrack kilometres for the vehicles that moved in every month Cartrack data is held.
+  function yrReality(){
+    var el = document.getElementById('cartrack-data');
+    if (!el) return null;
+    var vm = (JSON.parse(el.textContent).vehicleMonthly) || { cartrackMonths: [], byReg: {} };
+    var months = (vm.cartrackMonths||[]).slice().sort();
+    if (months.length < 2) return null;
+    function norm(r){ return String(r).toUpperCase().replace(/[^A-Z0-9]/g,''); }
+    var set = [];
+    Object.keys(vm.byReg||{}).forEach(function(cr){
+      var a = norm(cr);
+      var reg = Object.keys(VEHICLES).filter(function(w){ var b = norm(w); return a===b || a.slice(-b.length)===b; })[0];
+      if (!reg) return;
+      var m = vm.byReg[cr];
+      if (months.every(function(k){ return m[k] && m[k].km > 200; })) set.push({ reg: reg, div: VEHICLES[reg].division, m: m });
+    });
+    if (!set.length) return null;
+    function calc(div, mk){
+      var list = set.filter(function(v){ return !div || v.div===div; });
+      var regs = {}; list.forEach(function(v){ regs[v.reg]=1; });
+      var km = yrSum(list, function(v){ return v.m[mk].km; });
+      var fuel = yrCost(FUEL.filter(function(f){ return f.m===mk && regs[f.r]; }));
+      var price = YR_PRICE[mk];
+      return { km: km, fuel: fuel, cpk: km ? fuel/km : null, l100: (km && price) ? fuel/price/km*100 : null };
+    }
+    var rows = months.map(function(mk){ return { m: mk, all: calc(null,mk), e: calc('Electrical',mk), s: calc('Steel',mk) }; });
+    var last = rows[rows.length-1], before = rows.slice(0,-1);
+    var kmBefore = yrSum(before, function(r){ return r.all.km; })/before.length;
+    var cpkBefore = yrSum(before, function(r){ return r.all.cpk; })/before.length;
+    var kmChange = (last.all.km-kmBefore)/kmBefore*100, cpkChange = (last.all.cpk-cpkBefore)/cpkBefore*100;
+    var suspect = cpkChange < -15 && kmChange > -15;
+    return { rows: rows, count: set.length, suspect: suspect, last: last, kmChange: kmChange, cpkChange: cpkChange };
+  }
+
+  function yrRealityCard(){
+    var r = yrReality();
+    if (!r) return '';
+    function f2(x){ return x==null ? '—' : 'N$'+x.toFixed(2); }
+    var table = yrTable(['Month','Electrical km','Electrical N$/km','Steel km','Steel N$/km','All km','Card fuel','N$/km','Implied L/100km'], r.rows.map(function(x){
+      return { c:[monthLabel(x.m), fmtInt(x.e.km), f2(x.e.cpk), fmtInt(x.s.km), f2(x.s.cpk), fmtInt(x.all.km), yrMoney(x.all.fuel), f2(x.all.cpk), x.all.l100==null?'—':x.all.l100.toFixed(1)] };
+    }));
+    var verdict = r.suspect
+      ? '<span class="pill pill-critical">Do not report as a saving</span> In '+monthLabel(r.last.m)+' card fuel per km was '+Math.abs(r.cpkChange).toFixed(0)+'% below the earlier months while distance changed only '+(r.kmChange>0?'+':'−')+Math.abs(r.kmChange).toFixed(0)+'%. The likelier explanation is fuel missing from the card data (statement cut-off, replaced cards, other payment). Reconcile before claiming it.'
+      : '<span class="pill pill-good">Consistent</span> In '+monthLabel(r.last.m)+' card fuel per km moved '+(r.cpkChange>0?'+':'−')+Math.abs(r.cpkChange).toFixed(0)+'% against the earlier months, with distance '+(r.kmChange>0?'+':'−')+Math.abs(r.kmChange).toFixed(0)+'%.';
+    return yrCard('Savings check against distance driven', r.count+' Cartrack-tracked vehicles that moved in every month shown; monthly fills against calendar-month kilometres',
+      '<div class="note-box" style="margin-bottom:12px">'+verdict+'</div>'+table);
+  }
+
+  function renderYearly(){
+    var p = YR_PERIODS.filter(function(x){ return x.key===yrState.period; })[0] || YR_PERIODS[0];
+    var per = { all: yrData(null, p.months) };
+    ['Electrical','Steel','Unassigned'].forEach(function(d){ per[d] = yrData(d, p.months); });
+    var all = per.all;
+    var gaps = all.rows.filter(function(r){ return !r.complete; }).map(function(r){ var x=YR_SPAN[r.m]; return monthLabel(r.m)+(x?' (fills only '+x.a+'–'+x.b+')':' (no fills)'); });
+    var last = p.months[p.months.length-1];
+    document.getElementById('yr-coverage').innerHTML = '<b>'+p.label+':</b> '+monthLabel(p.months[0])+' to '+monthLabel(last)
+      + (YR_SPAN[last] ? ' (latest fills '+YR_SPAN[last].b+' '+monthLabel(last)+')' : '') + '. '
+      + (gaps.length ? '<b>Incomplete data:</b> '+gaps.join(', ')+'. These count in totals but are left out of averages, rises and savings, so period totals are understated. ' : '')
+      + (YR_LAST_EXP ? 'Maintenance records run to '+monthLabel(YR_LAST_EXP)+' and exist only where logged (Steel has none), so a blank is not a saving.' : '');
+
+    var cols = ['Electrical','Steel','Unassigned','all'];
+    function line(label, f){ return { c:[label].concat(cols.map(function(k){ return f(per[k]); })) }; }
+    var score = yrTable(['Measure','Electrical','Steel','Unassigned','Whole group'], [
+      line('Fuel spend', function(d){ return yrMoney(d.fuel); }),
+      line('Share of group fuel', function(d){ return all.fuel ? (d.fuel/all.fuel*100).toFixed(0)+'%' : '—'; }),
+      line('Average per complete month', function(d){ return yrMoney(d.monthly); }),
+      line('Latest 3 months vs the 3 before', function(d){ return yrPct(d.recentAvg, d.earlierAvg); }),
+      line('Logged maintenance', function(d){ return d.maint==null?'not logged':yrMoney(d.maint); }),
+      line('Fuel + maintenance', function(d){ return yrMoney(d.fuel+(d.maint||0)); }),
+      line('Vehicles fuelled', function(d){ return String(d.vehicles); }),
+      line('Spend with no litres (latest 3 months)', function(d){ return d.randOnlyRecentPct.toFixed(0)+'%'; }),
+      line('Same-day double fills', function(d){ return d.dblCount+' · '+yrMoney(d.dblExtra); })
+    ]);
+    var ex = yrExtremes(all);
+    var facts = [];
+    if (ex.rise) facts.push('<li><b>Biggest group rise:</b> '+monthLabel(ex.rise.m)+', up '+yrMoney(ex.rise.change)+yrWhy(ex.rise)+'.</li>');
+    if (ex.save) facts.push('<li><b>Biggest group saving:</b> '+monthLabel(ex.save.m)+', down '+yrMoney(-ex.save.change)+yrWhy(ex.save)+'.</li>');
+
+    document.getElementById('yr-body').innerHTML =
+        yrCard('Companies side by side', p.label + (yrUnconfirmed(last) ? ' · the latest-3-months fall includes '+monthLabel(last)+', which fails the distance check below' : ''), score)
+      + (p.months.indexOf(MONTHS[MONTHS.length-1])>=0 ? yrRealityCard() : '')
+      + yrCompanyPanel('Electrical', per.Electrical)
+      + yrCompanyPanel('Steel', per.Steel)
+      + yrCompanyPanel('Unassigned', per.Unassigned)
+      + '<div class="yr-section"><i style="background:var(--accent)"></i>Whole group</div>'
+      + yrCard('Monthly fuel spend by company', 'All companies stacked', '<div class="chart-wrap">'+yrGroupChart(per)+'</div>')
+      + yrCard('Month by month', 'Price and volume split uses the median N$/L paid each month; volume is estimated from spend', yrMonthTable(all) + (facts.length?'<ul class="yr-list" style="margin-top:12px">'+facts.join('')+'</ul>':''))
+      + yrCard('What to use to our advantage', 'Figures for the whole group, '+p.label.toLowerCase()+'. These are opportunities to check, not confirmed savings.', yrAdvantages(all, p.months));
+  }
+
+  function buildYearlyChips(){
+    var box = document.getElementById('yr-period-chips');
+    box.innerHTML = '';
+    YR_PERIODS.forEach(function(p){
+      var chip = document.createElement('button'); chip.className='chip'; chip.textContent = p.label;
+      chip.setAttribute('data-active', String(p.key===yrState.period));
+      chip.addEventListener('click', function(){
+        yrState.period = p.key;
+        Array.prototype.forEach.call(box.children, function(c){ c.setAttribute('data-active', String(c===chip)); });
+        renderYearly();
+      });
+      box.appendChild(chip);
+    });
+  }
+
   // ================= Wiring =================
   function renderOverview(){ renderKPIs(); renderLineChart(document.getElementById('chart-litres'), fleetMonthlyTotal(ML), 'var(--accent)', document.getElementById('trend-tooltip'), fmtLitres);
     renderLineChart(document.getElementById('chart-cost'), fleetMonthlyTotal(MC), 'var(--accent)', document.getElementById('trend-tooltip'), function(v){return fmtCur(v);});
@@ -2074,6 +2434,7 @@
 
   function renderAll(){
     renderOverview();
+    renderYearly();
     renderVehicleTable();
     renderFuelTable();
   }
@@ -2153,6 +2514,7 @@
   buildMonthSelect();
   buildDivisionChips();
   buildStatusChips();
+  buildYearlyChips();
   buildTabs();
   buildSearch();
   buildPager();
@@ -3343,6 +3705,7 @@
   /* ---------------- Section header + filter visibility per tab ---------------- */
   var SECTION_META = {
     overview: { eyebrow: 'Procon Electrical &amp; Steel', title: 'Fleet Fuel &amp; Expense Dashboard', subtitle: null, filters: true },
+    yearly: { eyebrow: 'Procon Electrical &amp; Steel', title: 'Yearly Overview', subtitle: 'Each company, then the whole group: spend by month, rises, savings and where there is something to gain.', filters: false },
     vehicles: { eyebrow: 'Procon Electrical &amp; Steel', title: 'Fleet Register', subtitle: 'Every fuel-tracked vehicle, fuel-card totals and monthly limits.', filters: true },
     fuellog: { eyebrow: 'Procon Electrical &amp; Steel', title: 'Fuel Log', subtitle: 'Every fill-up captured from the fuel-card statements.', filters: true },
     livestatus: { eyebrow: 'Cartrack Telemetry', title: 'Live Vehicle Status', subtitle: 'Current ignition, location and fuel level for every Cartrack-tracked vehicle.', filters: false },
